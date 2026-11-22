@@ -48,8 +48,12 @@ def discover_stations(data_root: Path, stations_csv: Path | None = None) -> list
                 for row in csv.DictReader(fh)
                 if row.get("station_id", "").strip()
             ]
+        # Only trust the CSV for stations that actually exist here; a stale or
+        # unrelated list must not hide the stations that are capturing.
+        ids = [s for s in ids if (data_root / s).is_dir()]
         if ids:
             return ids
+
     def is_station_dir(p: Path) -> bool:
         try:
             return p.is_dir() and (p / "FramesFiles").is_dir()
