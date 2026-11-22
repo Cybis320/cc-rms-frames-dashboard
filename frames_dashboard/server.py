@@ -64,6 +64,10 @@ class ThumbCache:
 
         with Image.open(path) as img:
             img.draft("RGB", (THUMB_WIDTH, THUMB_WIDTH))  # fast JPEG downscale; no-op for PNG
+            if img.mode.startswith("I"):
+                # 16-bit grayscale (RMS PNGs): convert() clips instead of
+                # scaling, turning everything above 255 white. Rescale to 8-bit.
+                img = img.convert("I").point(lambda v: v * (1 / 256)).convert("L")
             if img.mode not in ("RGB", "L"):  # keep 8-bit grayscale PNGs single-channel
                 img = img.convert("RGB")
             img.thumbnail((THUMB_WIDTH, THUMB_WIDTH * 2), Image.LANCZOS)
