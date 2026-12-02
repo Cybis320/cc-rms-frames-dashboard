@@ -1,7 +1,10 @@
 # frames_dashboard
 
-Single-window view of the latest captured frame from every RMS station, with
-click-to-full-resolution.
+Single-window view of every RMS station: its latest captured frame, with
+click-to-full-resolution, and what its RMS instance is doing (capturing day or
+night, which stage of the post-processing it is in, how long that has taken,
+warnings and errors). RMS itself is not modified: the status is read from each
+station's log file and from the process table.
 
 ## Install (one command)
 
@@ -87,6 +90,38 @@ Click any tile to open it full-screen. In the viewer:
 The grid re-polls every 10 seconds and each tile refreshes itself as soon as
 that station writes a new frame.
 
+### Station status
+
+Under each image is the station's status, refreshed every 5 seconds. Times are
+UTC.
+
+- **Headline** — capture mode (day/night), the current stage, what it is
+  working on, how long it has been in that stage and how long the stage took
+  the run before.
+- **Pipeline** — the nine post-processing stages RMS runs after a night
+  (finish detection, ML filter, recalibration, reports, flux, field sums and
+  flat, summary, archive with the FF timelapse, frames timelapse), with the
+  time each took. While RMS is only capturing, the last run is shown dimmed.
+- **Numbers** — capture buffer fill, dropped frames, detection lag and star
+  count at night, CPU of the station's whole process tree, uptime, next
+  day/night switch.
+- **Problems** — warnings and errors RMS logged in the last hour (repeats
+  counted), plus checks of the dashboard's own: RMS not running, capture
+  stalled, a stop requested (Ctrl+C) with RMS still running, a timelapse the
+  log says is encoding with no ffmpeg alive, buffer filling, dropped frames.
+  A problem turns the card's border and dot amber or red.
+- **Timeline** — the last 36 hours: capture mode on top, processing stages
+  below, a red tick for each error, a white tick for a start or a stop request.
+
+Click the status to open the station's details: every warning and error of the
+last 36 hours, the duration of each stage over the last runs, and the log with
+the routine lines (per-block, per-frame, per-FF) left out. **← / →** steps
+through the stations, **Esc** closes.
+
+**Status only** in the header hides the images, so all the stations fit on one
+screen. The header also shows the host's load, free memory, swap and free space
+on the data disk.
+
 ## How it works
 
 `scanner.py` finds each station's newest capture. `FramesFiles` nests
@@ -96,6 +131,15 @@ a handful of directory listings rather than a full tree walk. Capture times come
 from the filename (`STATION_YYYYMMDD_HHMMSS_mmm_d.png`, UTC) rather than mtime,
 which survives file copies. Both `.png` (current RMS) and `.jpg` (older builds)
 captures are recognised.
+
+`status.py` follows each station's newest log in `<data-root>/<station>/logs`
+(the two newest are read in full at startup, for the history, at a third of a
+core) and recognises RMS's stages by the wording of its log lines. The wordings
+are in one table at the top of the file: if RMS rewords a line, that is where to
+update it. Until then the stage shown lags, and the latest log line shown with
+it gives the mismatch away. The process tree comes from `/proc` (Linux only;
+elsewhere the process checks are skipped). Nothing is ever written or sent to
+RMS: `/api/status` and `/api/status/<station>` are read-only.
 
 `server.py` serves 640px thumbnails to the grid, cached in memory and keyed by
 path + mtime so a new capture invalidates its own entry. Thumbnails are always

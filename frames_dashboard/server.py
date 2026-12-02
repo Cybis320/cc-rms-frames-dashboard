@@ -1,4 +1,4 @@
-"""Tiny stdlib HTTP server exposing the latest frame from each station."""
+"""Tiny stdlib HTTP server exposing each station's latest frame and status."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .scanner import Frame, discover_stations, scan
+from .status import StatusMonitor
 
 STATIC_DIR = Path(__file__).parent / "static"
 THUMB_WIDTH = 640
@@ -79,7 +80,9 @@ class ThumbCache:
 class DashboardHandler(BaseHTTPRequestHandler):
     server_version = "FramesDashboard/1.0"
 
-    def __init__(self, *args, data_root: Path, stations: list[str], cache: ThumbCache, **kw):
+    def __init__(self, *args, data_root: Path, stations: list[str], cache: ThumbCache,
+                 monitor: StatusMonitor, **kw):
+        self.monitor = monitor
         self.data_root = data_root
         self.stations = stations
         self.cache = cache
@@ -94,6 +97,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_static("index.html", "text/html; charset=utf-8")
             elif path == "/api/latest":
                 self._send_latest()
+            elif path == "/api/status":
+                self._send_json(self.monitor.snapshot())
+            elif path.startswith("/api/status/"):
+                detail = self.monitor.detail(path[len("/api/status/"):])
+                if detail is None:
+                    self._send_error(404, "unknown station")
+                else:
+                    self._send_json(detail)
             elif path.startswith("/thumb/"):
                 self._send_image(path[len("/thumb/"):], full=False)
             elif path.startswith("/full/"):
@@ -145,6 +156,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
             data, content_type = self.cache.get(frame.path)
         self._respond(200, content_type, data, cache=True)
 
+    def _send_json(self, payload) -> None:
+        self._respond(200, "application/json", json.dumps(payload).encode(), cache=False)
+
     def _send_static(self, name: str, content_type: str) -> None:
         target = STATIC_DIR / name
         if not target.is_file():
@@ -177,15 +191,20 @@ def serve(data_root: Path, host: str, port: int, stations_csv: Path | None = Non
     if not stations:
         raise SystemExit(f"no stations found under {data_root}")
 
+    # Reads each station's log and the process table; changes nothing.
+    monitor = StatusMonitor(data_root, stations)
+
     handler = partial(
         DashboardHandler,
+        monitor=monitor,
         data_root=data_root,
         stations=stations,
         cache=ThumbCache(),
     )
     httpd = ThreadingHTTPServer((host, port), handler)
+    monitor.start()  # only once the port is ours: a second copy must not read the logs
     shown = host if host not in ("0.0.0.0", "") else "localhost"
-    print(f"Frames dashboard: http://{shown}:{port}")
+    print(f"RMS dashboard: http://{shown}:{port}")
     print(f"Watching {len(stations)} stations: {', '.join(stations)}")
     try:
         httpd.serve_forever()

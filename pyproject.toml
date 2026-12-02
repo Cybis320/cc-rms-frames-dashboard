@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "frames_dashboard"
-version = "1.0.0"
-description = "Web dashboard showing the latest capture from each RMS station"
+version = "1.1.0"
+description = "Web dashboard showing the latest capture and the status of each RMS station"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [{name = "ContrailCast"}]

@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RMS Station Frames</title>
+<title>RMS Stations</title>
 <style>
   :root {
-    --bg: #0d1117; --tile: #161b22; --line: #30363d;
+    --bg: #0d1117; --tile: #161b22; --line: #30363d; --raised: #21262d;
     --text: #e6edf3; --muted: #8b949e;
-    --ok: #3fb950; --warn: #d29922; --bad: #f85149;
+    --ok: #3fb950; --warn: #d29922; --bad: #f85149; --accent: #58a6ff;
+    --night: #7d8cff; --day: #e3b341;
   }
   * { box-sizing: border-box; }
   body {
@@ -16,26 +17,29 @@
     font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   header {
-    display: flex; align-items: center; gap: 16px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
     padding: 10px 16px; border-bottom: 1px solid var(--line);
   }
   h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: .02em; }
   .spacer { flex: 1; }
   .meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .host { display: flex; gap: 14px; flex-wrap: wrap; }
+  .host b { color: var(--text); font-weight: 500; }
+  .host .warn b { color: var(--warn); } .host .bad b { color: var(--bad); }
 
   .grid {
     display: grid; gap: 10px; padding: 10px;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  @media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 700px)  { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 700px)  { .grid { grid-template-columns: minmax(0, 1fr); } }
 
-  .tile {
-    position: relative; background: var(--tile); border: 1px solid var(--line);
-    border-radius: 8px; overflow: hidden; cursor: zoom-in;
-    aspect-ratio: 16 / 9;
+  .card {
+    background: var(--tile); border: 1px solid var(--line);
+    border-radius: 8px; overflow: hidden; min-width: 0;
   }
-  .tile:hover { border-color: #58a6ff; }
+  .card.warn { border-color: #6b5417; } .card.bad { border-color: #8b2d29; }
+  .tile { position: relative; cursor: zoom-in; aspect-ratio: 16 / 9; background: #000; }
   .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .tile.empty img { display: none; }
   .tile .placeholder {
@@ -44,6 +48,7 @@
   }
   .tile.empty { cursor: default; }
   .tile.empty .placeholder { display: flex; }
+  body.compact .tile { display: none; }
 
   .bar {
     position: absolute; left: 0; right: 0; bottom: 0;
@@ -52,17 +57,79 @@
     font-size: 12px; font-variant-numeric: tabular-nums;
   }
   .id { font-weight: 600; letter-spacing: .04em; }
-  .age { color: var(--muted); }
+  .age { color: #c9d1d9; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
   .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
 
-  /* full-res overlay */
-  #viewer {
+  /* status panel */
+  .panel { padding: 9px 11px 10px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .panel:hover { background: #1a2029; }
+  .headline { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .pid { display: none; font-weight: 600; letter-spacing: .04em; }
+  body.compact .pid { display: inline; }
+  .chip {
+    font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+    padding: 1px 6px; border-radius: 9px; border: 1px solid currentColor; flex: none;
+    position: relative; top: -1px;
+  }
+  .chip.night { color: var(--night); } .chip.day { color: var(--day); }
+  .chip.off { color: var(--bad); }
+  .stage { font-weight: 600; white-space: nowrap; }
+  .detail { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+  .elapsed { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .elapsed b { color: var(--text); font-weight: 500; }
+
+  .pipe { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; margin-top: 8px; }
+  .seg { min-width: 0; }
+  .seg i {
+    display: block; height: 6px; border-radius: 3px; background: var(--raised);
+    border: 1px solid var(--line); overflow: hidden;
+  }
+  .seg i u { display: block; height: 100%; width: 0; background: var(--accent); }
+  .seg.done i { background: #2b5c8f; border-color: #2b5c8f; }
+  .seg.now i { border-color: var(--accent); }
+  .seg.now i u { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { .seg.now i u { animation: none; } }
+  .seg span, .seg em {
+    display: block; font-size: 10.5px; font-style: normal; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: clip; line-height: 1.25; margin-top: 2px;
+  }
+  .seg.done span { color: #c9d1d9; }
+  .seg.now span { color: var(--accent); font-weight: 600; }
+  .seg em { margin-top: 0; }
+  .pipe.past { opacity: .62; }
+  .pipenote { color: var(--muted); font-size: 11.5px; margin-top: 4px; min-height: 16px;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .metrics { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .metrics b { color: var(--text); font-weight: 500; }
+  .metrics .warn b { color: var(--warn); } .metrics .bad b { color: var(--bad); }
+
+  .problems { margin-top: 6px; font-size: 12px; }
+  .problems div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 16px; position: relative; }
+  .problems div::before { position: absolute; left: 0; }
+  .problems .bad { color: #ff938c; } .problems .bad::before { content: "✕"; }
+  .problems .warn { color: #e0b54a; } .problems .warn::before { content: "!"; left: 3px; font-weight: 700; }
+  .problems .more { color: var(--muted); }
+
+  .tl { position: relative; height: 15px; margin-top: 8px; border-radius: 3px; overflow: hidden; background: var(--raised); }
+  .tl span { position: absolute; top: 0; height: 6px; }
+  .tl .night { background: #3b4a9c; } .tl .day { background: #8a6d1c; }
+  .tl .st { top: 8px; height: 7px; background: #2b5c8f; }
+  .tl .st.alt { background: #4b8fd6; }
+  .tl .err { top: 0; height: 15px; width: 2px; background: var(--bad); }
+  .tl .ev { top: 0; height: 15px; width: 2px; background: #fff; }
+  .tlaxis { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+
+  /* overlays */
+  .overlay {
     position: fixed; inset: 0; background: rgba(0,0,0,.94);
     display: none; flex-direction: column; z-index: 10;
   }
-  #viewer.open { display: flex; }
-  #vbar {
+  .overlay.open { display: flex; }
+  #details { background: var(--bg); }
+  .obar {
     display: flex; align-items: center; gap: 14px;
     padding: 10px 16px; border-bottom: 1px solid var(--line); flex: none;
   }
@@ -70,29 +137,52 @@
   #vstage.fit  img { max-width: 100%; max-height: 100%; object-fit: contain; }
   #vstage.full img { max-width: none; max-height: none; cursor: grab; }
   button {
-    background: #21262d; color: var(--text); border: 1px solid var(--line);
+    background: var(--raised); color: var(--text); border: 1px solid var(--line);
     border-radius: 6px; padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer;
   }
-  button:hover { border-color: #58a6ff; }
+  button:hover { border-color: var(--accent); }
+  button.on { border-color: var(--accent); color: var(--accent); }
   kbd {
-    background: #21262d; border: 1px solid var(--line); border-radius: 4px;
+    background: var(--raised); border: 1px solid var(--line); border-radius: 4px;
     padding: 1px 5px; font: 11px ui-monospace, monospace; color: var(--muted);
   }
+
+  #dbody { flex: 1; overflow: auto; padding: 14px 16px 30px; display: grid; gap: 18px;
+           grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-content: start; }
+  @media (max-width: 1100px) { #dbody { grid-template-columns: minmax(0, 1fr); } }
+  #dbody h2 { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+              color: var(--muted); margin: 0 0 6px; }
+  #dbody section { min-width: 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  td.num, th.num { text-align: right; }
+  td.bad { color: #ff938c; } td.warn { color: #e0b54a; }
+  td.txt { word-break: break-word; }
+  #dlog {
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word;
+    background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+    max-height: 70vh; overflow: auto;
+  }
+  #dlog .t { color: var(--muted); } #dlog .m { color: #79c0ff; }
+  #dlog .WARNING { color: #e0b54a; } #dlog .ERROR, #dlog .CRITICAL { color: #ff938c; }
+  .empty-note { color: var(--muted); font-size: 12.5px; }
 </style>
 </head>
 <body>
 
 <header>
-  <h1>RMS Station Frames</h1>
-  <span class="meta" id="hint"><kbd>click</kbd> a tile for full resolution</span>
+  <h1>RMS Stations</h1>
+  <span class="meta host" id="host"></span>
   <span class="spacer"></span>
+  <button id="compact" title="Hide the images and show only the status of each station">Status only</button>
   <span class="meta" id="status">loading…</span>
 </header>
 
 <main class="grid" id="grid"></main>
 
-<div id="viewer">
-  <div id="vbar">
+<div id="viewer" class="overlay">
+  <div class="obar">
     <strong id="vid"></strong>
     <span class="meta" id="vname"></span>
     <span class="spacer"></span>
@@ -104,12 +194,49 @@
   <div id="vstage" class="fit"><img id="vimg" alt=""></div>
 </div>
 
-<script>
-const REFRESH_MS = 10000;
-const grid = document.getElementById('grid');
-let stations = [];   // latest payload
-let viewing = -1;    // index into stations, -1 = closed
+<div id="details" class="overlay">
+  <div class="obar">
+    <strong id="did"></strong>
+    <span class="meta" id="dmeta"></span>
+    <span class="spacer"></span>
+    <button id="dprev">← Prev</button>
+    <button id="dnext">Next →</button>
+    <button id="dclose">Close (Esc)</button>
+  </div>
+  <div id="dbody">
+    <section>
+      <h2>Warnings and errors, last 36 h</h2>
+      <div id="dalerts"></div>
+      <h2 style="margin-top:18px">Processing runs</h2>
+      <div id="druns"></div>
+    </section>
+    <section>
+      <h2>Log, without the routine lines</h2>
+      <div id="dlog"></div>
+    </section>
+  </div>
+</div>
 
+<script>
+const FRAMES_MS = 10000, STATUS_MS = 5000;
+const SHORT = { detect: 'Detect', ml: 'ML', recal: 'Recal', reports: 'Reports', flux: 'Flux',
+                products: 'Fields', summary: 'Summary', archive: 'Archive', frames: 'Frames' };
+const grid = document.getElementById('grid');
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+let frames = [];      // latest /api/latest payload
+let status = {};      // station -> latest status
+let order = [];       // station ids, in page order
+let cards = {};       // station -> element refs
+let viewing = -1;     // index into frames, -1 = closed
+let detailOf = null;  // station whose detail panel is open
+
+// --- formatting ---------------------------------------------------------------
 const ageText = (s) => {
   if (s < 90) return `${Math.round(s)}s ago`;
   if (s < 5400) return `${Math.round(s / 60)}m ago`;
@@ -117,62 +244,259 @@ const ageText = (s) => {
 };
 // Stations capture on a stagger, so a few minutes of silence is normal.
 const ageClass = (s) => (s < 300 ? '' : s < 1800 ? 'warn' : 'bad');
+const dur = (s) => {
+  if (s == null) return '';
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.round(s / 60)} min`;
+  return `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`;
+};
+const short = (s) => {            // for the narrow cells under the pipeline
+  if (s == null) return '';
+  if (s < 60) return `${Math.round(s)}s`;
+  if (s < 3600) return `${Math.round(s / 60)}m`;
+  return `${(s / 3600).toFixed(1)}h`;
+};
+const utc = (ts, withDate) => {
+  const d = new Date(ts * 1000).toISOString();
+  return withDate ? `${d.slice(5, 10)} ${d.slice(11, 16)}` : d.slice(11, 16);
+};
+const utcSec = (ts) => new Date(ts * 1000).toISOString().slice(11, 19);
+const gb = (b) => (b / 2 ** 30).toFixed(b < 10 * 2 ** 30 ? 1 : 0) + ' GB';
+const rank = { '': 0, ok: 0, warn: 1, bad: 2 };
 
-function render(payload) {
-  stations = payload;
-  grid.replaceChildren(...payload.map((st, i) => {
-    const tile = document.createElement('div');
-    tile.className = 'tile' + (st.online ? '' : ' empty');
+// --- cards ---------------------------------------------------------------------
+function buildCard(station) {
+  const card = el('div', 'card');
+  const tile = el('div', 'tile empty');
+  const img = el('img');
+  img.alt = `${station} latest frame`;
+  const bar = el('div', 'bar');
+  const dot = el('span', 'dot bad');
+  const age = el('span', 'age', '');
+  bar.append(dot, el('span', 'id', station), age);
+  tile.append(img, el('div', 'placeholder', 'no frames found'), bar);
+  tile.onclick = () => openViewer(frames.findIndex((f) => f.station === station));
 
-    const img = document.createElement('img');
-    if (st.online) {
-      img.src = `/thumb/${st.station}?v=${st.version}`;
-      img.alt = `${st.station} latest frame`;
-      img.loading = 'lazy';
-    }
+  const panel = el('div', 'panel');
+  panel.title = 'Click for the log, the warnings and the processing runs';
+  const headline = el('div', 'headline');
+  const chip = el('span', 'chip');
+  const stage = el('span', 'stage', '…');
+  const detail = el('span', 'detail');
+  const elapsed = el('span', 'elapsed');
+  headline.append(el('span', 'pid', station), chip, stage, detail, elapsed);
+  const pipe = el('div', 'pipe');
+  const segs = {};
+  for (const [key, label] of Object.entries(SHORT)) {
+    const seg = el('div', 'seg');
+    const track = el('i'); const fill = el('u'); track.append(fill);
+    const time = el('em', '', ' ');
+    seg.append(track, el('span', '', label), time);
+    pipe.append(seg);
+    segs[key] = { seg, fill, time };
+  }
+  const pipenote = el('div', 'pipenote');
+  const metrics = el('div', 'metrics');
+  const problems = el('div', 'problems');
+  const tl = el('div', 'tl');
+  const axis = el('div', 'tlaxis');
+  axis.append(el('span', '', '36 h ago'), el('span', '', 'capture (top) and processing (bottom)'), el('span', '', 'now'));
+  panel.append(headline, pipe, pipenote, metrics, problems, tl, axis);
+  panel.onclick = () => openDetails(station);
 
-    const ph = document.createElement('div');
-    ph.className = 'placeholder';
-    ph.textContent = 'no frames found';
-
-    const bar = document.createElement('div');
-    bar.className = 'bar';
-    const dot = document.createElement('span');
-    dot.className = 'dot ' + (st.online ? ageClass(st.age_seconds) : 'bad');
-    const id = document.createElement('span');
-    id.className = 'id';
-    id.textContent = st.station;
-    const age = document.createElement('span');
-    age.className = 'age';
-    age.textContent = st.online ? ageText(st.age_seconds) : 'offline';
-    bar.append(dot, id, age);
-
-    tile.append(img, ph, bar);
-    if (st.online) tile.onclick = () => openViewer(i);
-    return tile;
-  }));
+  card.append(tile, panel);
+  return { card, tile, img, dot, age, chip, stage, detail, elapsed, pipe, segs, pipenote, metrics, problems, tl };
 }
 
-async function refresh() {
-  try {
-    const r = await fetch('/api/latest', { cache: 'no-store' });
-    const { stations: payload } = await r.json();
-    render(payload);
-    document.getElementById('status').textContent =
-      'updated ' + new Date().toLocaleTimeString();
-  } catch (e) {
-    document.getElementById('status').textContent = 'server unreachable — retrying';
+function ensureCards(ids) {
+  if (ids.join() === order.join()) return;
+  order = ids;
+  cards = {};
+  grid.replaceChildren(...ids.map((id) => (cards[id] = buildCard(id)).card));
+}
+
+function renderFrames() {
+  for (const f of frames) {
+    const c = cards[f.station];
+    if (!c) continue;
+    c.tile.classList.toggle('empty', !f.online);
+    if (f.online) {
+      const src = `/thumb/${f.station}?v=${f.version}`;
+      if (c.img.getAttribute('src') !== src) c.img.src = src;
+    }
+    c.age.textContent = f.online ? `frame ${ageText(f.age_seconds)}` : 'no frames';
+    renderDot(f.station);
   }
 }
 
-// --- full-res viewer ---
+function renderDot(station) {
+  const c = cards[station]; if (!c) return;
+  const f = frames.find((x) => x.station === station);
+  const s = status[station];
+  const frameLevel = !f ? '' : f.online ? ageClass(f.age_seconds) : 'bad';
+  const level = [frameLevel, s ? s.level : ''].sort((a, b) => rank[b] - rank[a])[0];
+  c.dot.className = 'dot ' + (level === 'ok' ? '' : level);
+  c.card.className = 'card ' + (level === 'ok' ? '' : level);
+}
+
+function metric(label, value, level) {
+  const m = el('span', level || '');
+  m.append(label + ' ', el('b', '', value));
+  return m;
+}
+
+function renderStatus(now) {
+  for (const id of order) {
+    const c = cards[id], s = status[id];
+    if (!c || !s) continue;
+
+    // headline
+    if (s.running === false) { c.chip.className = 'chip off'; c.chip.textContent = 'not running'; }
+    else if (s.mode) { c.chip.className = 'chip ' + s.mode; c.chip.textContent = s.mode; }
+    else { c.chip.className = 'chip'; c.chip.textContent = '—'; }
+    c.stage.textContent = s.running === false ? 'RMS is not running'
+      : s.stage ? s.stage_label
+      : s.capturing ? 'Capturing' : 'Idle';
+    const idleLine = /^Capturing in /.test(s.latest_line || '') ? '' : s.latest_line;
+    c.detail.textContent = s.running === false ? '' : (s.detail || (s.stage ? '' : idleLine));
+    c.detail.title = s.latest_line || '';
+    c.elapsed.replaceChildren();
+    if (s.stage && s.stage_since && s.running !== false) {
+      c.elapsed.append(el('b', '', dur(now - s.stage_since)));
+      if (s.stage_last_duration) c.elapsed.append(` · took ${dur(s.stage_last_duration)} last time`);
+    }
+
+    // pipeline
+    const run = s.run;
+    c.pipe.classList.toggle('past', !(run && run.active));
+    let seenNow = false;
+    for (const [key, r] of Object.entries(c.segs)) {
+      const st = run && run.stages.find((x) => x.key === key);
+      const isNow = !!(run && run.active && s.stage === key);
+      const done = !!(st && st.seconds != null && !isNow);
+      if (isNow) seenNow = true;
+      r.seg.className = 'seg' + (isNow ? ' now' : done ? ' done' : '');
+      r.time.textContent = st && st.seconds != null ? short(st.seconds) : ' ';
+      const frac = isNow ? (st.last ? Math.min(1, st.seconds / st.last) : 1) : 0;
+      r.fill.style.width = (isNow ? Math.max(6, frac * 100) : 0) + '%';
+      r.seg.title = !st ? '' : st.seconds == null
+        ? `${st.label}: not run${st.last ? ` (took ${dur(st.last)} the run before)` : ''}`
+        : `${st.label}: ${dur(st.seconds)}${isNow ? ' so far' : ''}${st.last ? `, ${dur(st.last)} the run before` : ''}`;
+    }
+    if (!run) c.pipenote.textContent = 'No processing run in the logs read';
+    else if (run.active) {
+      c.pipenote.textContent = `Processing last night since ${utc(run.start)} UTC (${dur(now - run.start)})`
+        + (seenNow ? '' : ` · ${s.stage_label}`);
+    } else {
+      const res = s.night_result && s.night_result.ts >= run.start - 60
+        ? ` · ${s.night_result.meteors} meteors of ${s.night_result.candidates} candidates` : '';
+      c.pipenote.textContent = `Last processing ${run.complete ? 'finished' : 'ended early'} ${utc(run.end, true)} UTC, took ${dur(run.end - run.start)}${res}`;
+    }
+
+    // metrics
+    const m = [];
+    if (s.buffer_fill != null)
+      m.push(metric('buffer', s.buffer_fill.toFixed(1) + '%', s.buffer_fill >= 90 ? 'bad' : s.buffer_fill >= 50 ? 'warn' : ''));
+    if (s.dropped_10min != null)
+      m.push(metric('drops', `${s.dropped_10min} / 10 min, ${s.dropped_session} session`, s.dropped_10min ? 'warn' : ''));
+    if (s.detection) {
+      m.push(metric('detection lag', dur(s.detection.lag), s.detection.lag > 600 ? 'warn' : ''));
+      if (s.detection.stars != null) m.push(metric('stars', String(s.detection.stars)));
+    }
+    if (s.procs && s.procs.cpu_percent != null) m.push(metric('CPU', s.procs.cpu_percent + '%'));
+    if (s.procs && s.procs.uptime != null) m.push(metric('up', dur(s.procs.uptime)));
+    if (s.next_event)
+      m.push(metric(s.next_event.kind === 'sunset' ? 'night at' : 'day at', utc(s.next_event.ts) + ' UTC'));
+    c.metrics.replaceChildren(...m);
+
+    // problems
+    const shown = s.problems.slice(0, 3).map((p) => {
+      const d = el('div', p.level, (p.count > 1 ? `×${p.count}  ` : '') + p.text + (p.since ? `  (${utc(p.since)} UTC)` : ''));
+      d.title = p.text;
+      return d;
+    });
+    if (s.problems.length > 3) shown.push(el('div', 'more', `and ${s.problems.length - 3} more`));
+    c.problems.replaceChildren(...shown);
+
+    // timeline
+    const t = s.timeline, span = t.to - t.from;
+    const pos = (a, b) => {
+      const l = Math.max(0, (a - t.from) / span), r = Math.min(1, (b - t.from) / span);
+      return [l * 100, Math.max(0, r - l) * 100];
+    };
+    const bits = [];
+    const modes = t.modes.filter((x) => x[0][0] !== '@');
+    modes.forEach((x, i) => {
+      const [l, w] = pos(x[1], i + 1 < modes.length ? modes[i + 1][1] : t.to);
+      const b = el('span', x[0]); b.style.left = l + '%'; b.style.width = w + '%';
+      b.title = `${x[0]} capture from ${utc(x[1], true)} UTC`;
+      bits.push(b);
+    });
+    t.stages.forEach((x, i) => {
+      const [l, w] = pos(x[1], x[2]);
+      const b = el('span', 'st' + (i % 2 ? ' alt' : '')); b.style.left = l + '%'; b.style.width = `max(1px, ${w}%)`;
+      b.title = `${SHORT[x[0]] || x[0]}: ${utc(x[1], true)} to ${utc(x[2])} UTC (${dur(x[2] - x[1])})`;
+      bits.push(b);
+    });
+    for (const a of t.alerts) {
+      if (a[0] < t.from) continue;
+      const b = el('span', 'err'); b.style.left = pos(a[0], a[0])[0] + '%';
+      b.title = `error at ${utc(a[0], true)} UTC`;
+      bits.push(b);
+    }
+    for (const x of t.modes.filter((x) => x[0][0] === '@' && x[1] >= t.from)) {
+      const b = el('span', 'ev'); b.style.left = pos(x[1], x[1])[0] + '%';
+      b.title = `${x[0] === '@start' ? 'RMS started' : 'stop requested'} at ${utc(x[1], true)} UTC`;
+      bits.push(b);
+    }
+    c.tl.replaceChildren(...bits);
+    renderDot(id);
+  }
+}
+
+function renderHost(h) {
+  const out = [];
+  if (h.load) out.push(metric('load', `${h.load[0].toFixed(1)} of ${h.cpus} cores`, h.load[0] > h.cpus ? 'warn' : ''));
+  if (h.mem_total) out.push(metric('memory free', gb(h.mem_available), h.mem_available / h.mem_total < 0.1 ? 'warn' : ''));
+  if (h.swap_total) out.push(metric('swap used', Math.round(100 * h.swap_used / h.swap_total) + '%', h.swap_used / h.swap_total > 0.9 ? 'warn' : ''));
+  if (h.disk_total) out.push(metric('data disk free', gb(h.disk_free), h.disk_free / h.disk_total < 0.05 ? 'bad' : h.disk_free / h.disk_total < 0.15 ? 'warn' : ''));
+  document.getElementById('host').replaceChildren(...out);
+}
+
+// --- polling --------------------------------------------------------------------
+const say = (t) => { document.getElementById('status').textContent = t; };
+
+async function refreshFrames() {
+  try {
+    const r = await fetch('/api/latest', { cache: 'no-store' });
+    frames = (await r.json()).stations;
+    ensureCards(frames.map((f) => f.station));
+    renderFrames();
+  } catch (e) { say('server unreachable, retrying'); }
+}
+
+async function refreshStatus() {
+  try {
+    const r = await fetch('/api/status', { cache: 'no-store' });
+    const data = await r.json();
+    if (data.loading) { say('reading the station logs…'); return; }
+    status = Object.fromEntries(data.stations.map((s) => [s.station, s]));
+    renderHost(data.host || {});
+    renderStatus(data.now);
+    say('updated ' + new Date().toISOString().slice(11, 19) + ' UTC');
+    if (detailOf) refreshDetails();
+  } catch (e) { say('server unreachable, retrying'); }
+}
+
+// --- full-res viewer --------------------------------------------------------------
 const viewer = document.getElementById('viewer');
 const vimg = document.getElementById('vimg');
 const vstage = document.getElementById('vstage');
 const vzoom = document.getElementById('vzoom');
 
 function openViewer(i) {
-  const st = stations[i];
+  const st = frames[i];
   if (!st || !st.online) return;
   viewing = i;
   vimg.src = `/full/${st.station}?v=${st.version}`;
@@ -180,33 +504,129 @@ function openViewer(i) {
   document.getElementById('vname').textContent = st.filename;
   viewer.classList.add('open');
 }
-
 function closeViewer() {
   viewing = -1;
   viewer.classList.remove('open');
   vimg.removeAttribute('src');  // drop the full-res bitmap
   setFit(true);
 }
-
 function step(delta) {
   if (viewing < 0) return;
-  const live = stations.map((s, i) => (s.online ? i : -1)).filter((i) => i >= 0);
+  const live = frames.map((s, i) => (s.online ? i : -1)).filter((i) => i >= 0);
   if (!live.length) return;
   const at = live.indexOf(viewing);
   openViewer(live[(at + delta + live.length) % live.length]);
 }
-
 function setFit(fit) {
   vstage.className = fit ? 'fit' : 'full';
   vzoom.textContent = fit ? 'Actual size (1:1)' : 'Fit to window';
 }
-
 document.getElementById('vclose').onclick = closeViewer;
 document.getElementById('vprev').onclick = () => step(-1);
 document.getElementById('vnext').onclick = () => step(1);
 vzoom.onclick = () => setFit(vstage.className === 'full');
 
+// --- station details ----------------------------------------------------------------
+const details = document.getElementById('details');
+const dlog = document.getElementById('dlog');
+let logKey = '';
+
+function openDetails(station) {
+  detailOf = station;
+  logKey = '';
+  document.getElementById('did').textContent = station;
+  document.getElementById('dmeta').textContent = '';
+  for (const id of ['dalerts', 'druns']) document.getElementById(id).replaceChildren();
+  dlog.replaceChildren();
+  details.classList.add('open');
+  refreshDetails();
+}
+function closeDetails() { detailOf = null; details.classList.remove('open'); }
+function stepDetails(delta) {
+  if (!detailOf || !order.length) return;
+  openDetails(order[(order.indexOf(detailOf) + delta + order.length) % order.length]);
+}
+document.getElementById('dclose').onclick = closeDetails;
+document.getElementById('dprev').onclick = () => stepDetails(-1);
+document.getElementById('dnext').onclick = () => stepDetails(1);
+
+function table(head, rows) {
+  const t = el('table'), hr = el('tr');
+  for (const h of head) hr.append(el('th', h.cls || '', h.text));
+  t.append(hr);
+  for (const row of rows) {
+    const tr = el('tr');
+    row.forEach((cell, i) => tr.append(el('td', [head[i].cls, cell.cls].filter(Boolean).join(' '), cell.text ?? cell)));
+    t.append(tr);
+  }
+  return t;
+}
+
+async function refreshDetails() {
+  const station = detailOf;
+  let d;
+  try {
+    d = await (await fetch(`/api/status/${station}`, { cache: 'no-store' })).json();
+  } catch (e) { return; }
+  if (station !== detailOf || d.error) return;
+  const s = status[station] || {};
+  const p = s.procs || {};
+  document.getElementById('dmeta').textContent = [
+    s.running === false ? 'RMS is not running' : p.pid ? `pid ${p.pid}, ${p.count} processes, up ${dur(p.uptime)}` : '',
+    s.started ? `started ${utc(s.started, true)} UTC` : '',
+    s.version ? `RMS ${s.version}` : '',
+  ].filter(Boolean).join(' · ');
+
+  const lvl = (a) => (a.level === 'WARNING' ? 'warn' : 'bad');
+  document.getElementById('dalerts').replaceChildren(d.alerts.length
+    ? table([{ text: 'Last (UTC)' }, { text: 'Count', cls: 'num' }, { text: 'Level' }, { text: 'Message', cls: 'txt' }],
+        d.alerts.map((a) => [utc(a.last, true), String(a.count), { text: a.level.toLowerCase(), cls: lvl(a) },
+                             `${a.module}: ${a.text}`]))
+    : el('div', 'empty-note', 'None.'));
+
+  const runs = d.runs.slice().reverse();
+  document.getElementById('druns').replaceChildren(runs.length
+    ? table([{ text: 'Stage' }, ...runs.map((r) => ({ text: `${utc(r.start, true)}${r.end ? '' : ' (running)'}`, cls: 'num' }))],
+        [...Object.keys(SHORT).map((key) => {
+          let label = key;
+          const cells = runs.map((r) => {
+            const parts = r.stages.filter((x) => x.key === key);
+            if (!parts.length) return '';
+            label = parts[0].label;
+            const open = parts.some((x) => !x.end);
+            const total = parts.reduce((sum, x) => sum + ((x.end || Date.now() / 1000) - x.start), 0);
+            return dur(total) + (open ? ' …' : '');
+          });
+          return [label, ...cells];
+        }),
+        ['Total', ...runs.map((r) => dur((r.end || Date.now() / 1000) - r.start) + (r.end ? (r.complete ? '' : ' (ended early)') : ' …'))]])
+    : el('div', 'empty-note', 'No processing run in the logs read.'));
+
+  const last = d.lines[d.lines.length - 1];
+  const key = d.lines.length + ':' + (last ? last.ts + last.text + last.count : '');
+  if (key !== logKey) {
+    logKey = key;
+    const atEnd = dlog.scrollHeight - dlog.scrollTop - dlog.clientHeight < 40;
+    dlog.replaceChildren(...d.lines.map((l) => {
+      const row = el('div', l.level);
+      row.append(el('span', 't', utc(l.ts, true).slice(0, 6) + utcSec(l.ts) + '  '));
+      if (l.module) row.append(el('span', 'm', l.module + '  '));
+      row.append((l.count > 1 ? `×${l.count}  ` : '') + l.text);
+      return row;
+    }));
+    if (atEnd || !dlog.dataset.seen) dlog.scrollTop = dlog.scrollHeight;
+    dlog.dataset.seen = '1';
+  }
+}
+
+// --- keys, pan, layout ------------------------------------------------------------------
 document.addEventListener('keydown', (e) => {
+  if (detailOf) {
+    if (e.key === 'Escape') closeDetails();
+    else if (e.key === 'ArrowLeft') stepDetails(-1);
+    else if (e.key === 'ArrowRight') stepDetails(1);
+    return;
+  }
   if (viewing < 0) return;
   if (e.key === 'Escape') closeViewer();
   else if (e.key === 'ArrowLeft') step(-1);
@@ -231,8 +651,18 @@ addEventListener('mousemove', (e) => {
   vstage.scrollTop = drag.t - (e.pageY - drag.y);
 });
 
-refresh();
-setInterval(refresh, REFRESH_MS);
+const compactBtn = document.getElementById('compact');
+function setCompact(on) {
+  document.body.classList.toggle('compact', on);
+  compactBtn.classList.toggle('on', on);
+  try { localStorage.setItem('compact', on ? '1' : ''); } catch (e) { /* private mode */ }
+}
+compactBtn.onclick = () => setCompact(!document.body.classList.contains('compact'));
+try { setCompact(localStorage.getItem('compact') === '1'); } catch (e) { /* private mode */ }
+
+refreshFrames().then(refreshStatus);
+setInterval(refreshFrames, FRAMES_MS);
+setInterval(refreshStatus, STATUS_MS);
 </script>
 </body>
 </html>

@@ -1,3 +1,3 @@
-"""Dashboard for the latest RMS station captures."""
+"""Dashboard for the latest capture and the status of each RMS station."""
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
