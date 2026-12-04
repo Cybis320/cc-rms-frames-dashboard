@@ -101,3 +101,31 @@ def test_tailer_follows_growth_and_rollover(tmp_path):
     second.write_text(line("22:24:20", "Reprocess", "Preparing flux files...") + "\n")
     tailer.poll()
     assert state.stage == "flux" and tailer.path == second
+
+
+def test_stations_follow_the_data_directory(tmp_path):
+    import shutil
+    from frames_dashboard.scanner import discover_stations
+    from frames_dashboard.status import StatusMonitor
+
+    (tmp_path / "XX0001" / "logs").mkdir(parents=True)
+    (tmp_path / "XX0001" / "logs" / "log_XX0001_20261202_000000_001.log").write_text(
+        line("13:31:15", "Reprocess", "Preparing flux files...") + "\n")
+    (tmp_path / "notes").mkdir()            # not a station: nothing of RMS in it
+    (tmp_path / "stray.txt").write_text("")
+    assert discover_stations(tmp_path) == ["XX0001"]
+    assert discover_stations(tmp_path / "missing") == []
+
+    monitor = StatusMonitor(tmp_path)       # not started: polled by hand
+    monitor._poll()
+    assert [s["station"] for s in monitor.snapshot()["stations"]] == ["XX0001"]
+    assert monitor.snapshot()["stations"][0]["stage"] == "flux"
+
+    (tmp_path / "XX0002" / "FramesFiles").mkdir(parents=True)
+    monitor._poll()
+    assert [s["station"] for s in monitor.snapshot()["stations"]] == ["XX0001", "XX0002"]
+
+    shutil.rmtree(tmp_path / "XX0001")
+    monitor._poll()
+    assert [s["station"] for s in monitor.snapshot()["stations"]] == ["XX0002"]
+    assert monitor.detail("XX0001") is None

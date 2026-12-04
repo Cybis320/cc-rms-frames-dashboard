@@ -80,11 +80,10 @@ class ThumbCache:
 class DashboardHandler(BaseHTTPRequestHandler):
     server_version = "FramesDashboard/1.0"
 
-    def __init__(self, *args, data_root: Path, stations: list[str], cache: ThumbCache,
+    def __init__(self, *args, data_root: Path, cache: ThumbCache,
                  monitor: StatusMonitor, **kw):
         self.monitor = monitor
         self.data_root = data_root
-        self.stations = stations
         self.cache = cache
         super().__init__(*args, **kw)
 
@@ -119,14 +118,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
     # --- handlers --------------------------------------------------------
 
     def _frame_for(self, station: str) -> Frame | None:
-        if station not in self.stations:
+        if station not in discover_stations(self.data_root):
             return None
         return scan(self.data_root, [station])[station]
 
     def _send_latest(self) -> None:
-        frames = scan(self.data_root, self.stations)
+        stations = discover_stations(self.data_root)
+        frames = scan(self.data_root, stations)
         payload = []
-        for station in self.stations:
+        for station in stations:
             frame = frames[station]
             if frame is None:
                 payload.append({"station": station, "online": False})
@@ -186,26 +186,23 @@ class DashboardHandler(BaseHTTPRequestHandler):
         pass  # quiet; the dashboard polls a few times a minute
 
 
-def serve(data_root: Path, host: str, port: int, stations_csv: Path | None = None) -> None:
-    stations = discover_stations(data_root, stations_csv)
-    if not stations:
-        raise SystemExit(f"no stations found under {data_root}")
+def serve(data_root: Path, host: str, port: int) -> None:
+    stations = discover_stations(data_root)
 
     # Reads each station's log and the process table; changes nothing.
-    monitor = StatusMonitor(data_root, stations)
+    monitor = StatusMonitor(data_root)
 
     handler = partial(
         DashboardHandler,
         monitor=monitor,
         data_root=data_root,
-        stations=stations,
         cache=ThumbCache(),
     )
     httpd = ThreadingHTTPServer((host, port), handler)
     monitor.start()  # only once the port is ours: a second copy must not read the logs
     shown = host if host not in ("0.0.0.0", "") else "localhost"
     print(f"RMS dashboard: http://{shown}:{port}")
-    print(f"Watching {len(stations)} stations: {', '.join(stations)}")
+    print(f"Watching {data_root}: {', '.join(stations) or 'no stations yet'}")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

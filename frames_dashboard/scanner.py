@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -39,28 +38,26 @@ def parse_capture_time(path: Path) -> datetime | None:
     return stamp.replace(microsecond=int(m["ms"]) * 1000, tzinfo=timezone.utc)
 
 
-def discover_stations(data_root: Path, stations_csv: Path | None = None) -> list[str]:
-    """Station IDs from stations.csv when available, else from directory names."""
-    if stations_csv and stations_csv.is_file():
-        with stations_csv.open(newline="") as fh:
-            ids = [
-                row["station_id"].strip()
-                for row in csv.DictReader(fh)
-                if row.get("station_id", "").strip()
-            ]
-        # Only trust the CSV for stations that actually exist here; a stale or
-        # unrelated list must not hide the stations that are capturing.
-        ids = [s for s in ids if (data_root / s).is_dir()]
-        if ids:
-            return ids
+STATION_DIRS = ("FramesFiles", "CapturedFiles", "logs")
+
+
+def discover_stations(data_root: Path) -> list[str]:
+    """Station IDs: the folders of the data root that RMS has written into.
+
+    Called on every poll, so a station that is added or deleted shows up or
+    goes away on its own. It costs one directory listing and a few stats.
+    """
 
     def is_station_dir(p: Path) -> bool:
         try:
-            return p.is_dir() and (p / "FramesFiles").is_dir()
+            return p.is_dir() and any((p / d).is_dir() for d in STATION_DIRS)
         except OSError:  # e.g. root-owned lost+found on a mounted data disk
             return False
 
-    return sorted(p.name for p in data_root.iterdir() if is_station_dir(p))
+    try:
+        return sorted(p.name for p in data_root.iterdir() if is_station_dir(p))
+    except OSError:  # data disk not mounted (yet)
+        return []
 
 
 def _newest_frame_in(directory: Path) -> Frame | None:

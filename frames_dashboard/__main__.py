@@ -8,7 +8,6 @@ from pathlib import Path
 from .server import serve
 
 DEFAULT_ROOT = Path.home() / "RMS_data"
-DEFAULT_STATIONS_CSV = Path(__file__).resolve().parents[2] / "stations.csv"
 
 
 def main() -> None:
@@ -18,8 +17,9 @@ def main() -> None:
     )
     parser.add_argument("--data-root", type=Path, default=DEFAULT_ROOT,
                         help=f"RMS data directory (default: {DEFAULT_ROOT})")
-    parser.add_argument("--stations-csv", type=Path, default=DEFAULT_STATIONS_CSV,
-                        help="station list; falls back to directory scan if missing")
+    # No longer used: the stations are the folders of the data root. Still
+    # accepted, so a command line written for an older version keeps working.
+    parser.add_argument("--stations-csv", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--host", default="127.0.0.1",
                         help="bind address (use 0.0.0.0 to reach it from the LAN)")
     parser.add_argument("--port", type=int, default=8420)
@@ -28,7 +28,7 @@ def main() -> None:
     if not args.data_root.is_dir():
         raise SystemExit(f"data root not found: {args.data_root}")
 
-    serve(args.data_root, args.host, args.port, args.stations_csv)
+    serve(args.data_root, args.host, args.port)
 
 
 if __name__ == "__main__":

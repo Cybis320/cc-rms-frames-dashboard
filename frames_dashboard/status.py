@@ -23,6 +23,8 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .scanner import discover_stations
+
 POLL_SECONDS = 5.0
 STARTUP_LOG_FILES = 2        # the newest logs read in full at startup, for history
 HISTORY_SECONDS = 36 * 3600  # how far back the timeline and the alerts reach
@@ -683,11 +685,11 @@ def host_snapshot(data_root: Path) -> dict:
 class StatusMonitor:
     """Background thread keeping a fresh snapshot of every station."""
 
-    def __init__(self, data_root: Path, stations: list[str]) -> None:
+    def __init__(self, data_root: Path) -> None:
         self.data_root = data_root
-        self.stations = stations
-        self.states = {s: StationState(s) for s in stations}
-        self.tailers = {s: LogTailer(data_root / s / "logs", self.states[s]) for s in stations}
+        self.stations: list[str] = []  # follows the folders of the data root
+        self.states: dict[str, StationState] = {}
+        self.tailers: dict[str, LogTailer] = {}
         self._lock = threading.Lock()
         self._snapshot: dict = {"loading": True, "stations": [], "host": {}}
         self._cpu: dict[str, tuple[float, float]] = {}
@@ -701,12 +703,6 @@ class StatusMonitor:
             os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
         except (AttributeError, OSError):
             pass
-        for station in self.stations:
-            try:
-                with self._lock:
-                    self.tailers[station].catch_up()
-            except Exception as exc:  # one unreadable log must not blind the rest
-                print(f"status: {station}: {exc!r}")
         while True:
             started = time.monotonic()
             try:
@@ -715,7 +711,28 @@ class StatusMonitor:
                 print(f"status: poll failed: {exc!r}")
             time.sleep(max(1.0, POLL_SECONDS - (time.monotonic() - started)))
 
+    def _sync_stations(self) -> None:
+        """Take in the stations added to the data root; drop the deleted ones."""
+        found = discover_stations(self.data_root)
+        for station in found:
+            if station in self.states:
+                continue
+            state = StationState(station)
+            tailer = LogTailer(self.data_root / station / "logs", state)
+            try:
+                tailer.catch_up()
+            except Exception as exc:  # one unreadable log must not blind the rest
+                print(f"status: {station}: {exc!r}")
+            with self._lock:
+                self.states[station], self.tailers[station] = state, tailer
+        with self._lock:
+            for station in set(self.states) - set(found):
+                del self.states[station], self.tailers[station]
+                self._cpu.pop(station, None)
+            self.stations = found
+
     def _poll(self) -> None:
+        self._sync_stations()
         procs = scan_processes(self.stations)
         mono = time.monotonic()
         with self._lock:

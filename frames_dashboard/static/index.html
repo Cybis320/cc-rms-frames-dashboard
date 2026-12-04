@@ -180,6 +180,7 @@
 </header>
 
 <main class="grid" id="grid"></main>
+<div class="empty-note" id="nostations" hidden style="padding: 24px 16px">No stations yet: no folder of the data directory has RMS data in it. This page follows the directory and shows a station as soon as it appears.</div>
 
 <div id="viewer" class="overlay">
   <div class="obar">
@@ -310,7 +311,9 @@ function buildCard(station) {
 }
 
 function ensureCards(ids) {
+  document.getElementById('nostations').hidden = ids.length > 0;
   if (ids.join() === order.join()) return;
+  if (detailOf && !ids.includes(detailOf)) closeDetails();
   order = ids;
   cards = {};
   grid.replaceChildren(...ids.map((id) => (cards[id] = buildCard(id)).card));

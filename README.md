@@ -69,14 +69,19 @@ Useful flags:
 | `--host` | `127.0.0.1` | Use `0.0.0.0` to reach the dashboard from another machine on the LAN |
 | `--port` | `8420` | |
 | `--data-root` | `~/RMS_data` | |
-| `--stations-csv` | `../stations.csv` | Station order/list; falls back to scanning `~/RMS_data` if absent |
 
 Pillow is the only dependency, and it is optional — without it the server just
 serves the original images and lets the browser scale them.
 
 ## Using it
 
-The grid shows all six stations at once. Each tile carries the station ID, the
+The stations are the folders of the data directory (`~/RMS_data`) that RMS has
+written into: one with a `FramesFiles`, `CapturedFiles` or `logs` folder. The
+directory is followed while the dashboard runs, so a station that is added
+appears within seconds and one whose folder is deleted goes away, with no
+restart. There is no station list to maintain.
+
+The grid shows all the stations at once. Each tile carries the station ID, the
 age of its newest frame, and a status dot: green under 5 minutes, amber under
 30, red beyond that (or if no frames were found at all).
 
